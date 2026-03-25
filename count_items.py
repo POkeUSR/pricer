@@ -8,7 +8,7 @@ files = [
     ('in/АРГО Бакалея.xls', 'xls'),
     ('in/АРГО заморозка.xls', 'xls'),
     ('in/АРГО ФРОВ.xls', 'xls'),
-    ('in/Продстар.xlsx', 'xlsx'),
+    ('in/Продстар.xlsx', 'xlsx'),о
     ('in/ТД ТРИО.xlsx', 'xlsx'),
     ('in/Юпитер Холл.xlsx', 'xlsx')
 ]
