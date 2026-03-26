@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-Скрипт для формирования Excel-прайса
+Скрипт для формирования Excel-прайса с интерактивными раскрывающимися категориями
 """
 import pandas as pd
 import xlsxwriter
+import os
+
 
 def main():
     # Читаем данные
     input_file = "Final_Catalog_Deduplicated.xlsx"
-    output_file = "Price_List_Visual.xlsx"
+    output_file = "Price_List_Interactive.xlsx"
     
     print("Загрузка данных...")
     df = pd.read_excel(input_file)
@@ -18,7 +20,7 @@ def main():
     df = df.sort_values(['master_category', 'master_subcategory']).reset_index(drop=True)
     
     # Создаём Excel с xlsxwriter
-    workbook = xlsxwriter.Workbook(output_file)
+    workbook = xlsxwriter.Workbook(output_file, {'vba': True})
     worksheet = workbook.add_worksheet()
     
     # Форматы
@@ -30,20 +32,25 @@ def main():
         'bg_color': '#FFFFFF'
     })
     
+    # Формат для категории (жирный, серый фон)
     category_format = workbook.add_format({
         'bold': True,
         'bg_color': '#A6A6A6',
         'border': 1,
         'align': 'left',
-        'valign': 'vcenter'
+        'valign': 'vcenter',
+        'font_color': '#000000'
     })
     
+    # Формат для подкатегории (жирный, светло-серый фон)
     subcategory_format = workbook.add_format({
         'bold': True,
+        'bg_color': '#D9D9D9',
         'border': 1,
         'align': 'left',
         'valign': 'vcenter',
-        'indent': 1
+        'indent': 1,
+        'font_color': '#333333'
     })
     
     cell_format = workbook.add_format({
@@ -83,6 +90,10 @@ def main():
     category_counter = {}
     subcategory_counter = {}
     
+    # Для хранения диапазонов групп
+    category_rows = []  # [(start_row, end_row, category_name)]
+    subcategory_rows = []  # [(start_row, end_row, subcategory_name, parent_category)]
+    
     # Записываем данные
     for idx, item in df.iterrows():
         cat = item['master_category'] if pd.notna(item['master_category']) else 'Прочее'
@@ -90,6 +101,18 @@ def main():
         
         # Новая категория
         if cat != current_category:
+            # Закрываем предыдущую подкатегорию
+            if current_subcategory is not None and subcategory_rows:
+                last_sub = subcategory_rows[-1]
+                if last_sub[1] is None:
+                    subcategory_rows[-1] = (last_sub[0], row, last_sub[2], last_sub[3])
+            
+            # Закрываем предыдущую категорию
+            if current_category is not None and category_rows:
+                last_cat = category_rows[-1]
+                if last_cat[1] is None:
+                    category_rows[-1] = (last_cat[0], row, last_cat[2])
+            
             current_category = cat
             current_subcategory = None
             
@@ -105,10 +128,20 @@ def main():
             worksheet.write(row, 0, cat_num, category_format)
             worksheet.write(row, 1, '', category_format)
             worksheet.write(row, 2, '', category_format)
+            
+            # Начинаем новую группу категории
+            category_rows.append((row, None, cat))
+            
             row += 1
         
         # Новая подкатегория
         if subcat != current_subcategory:
+            # Закрываем предыдущую подкатегорию
+            if current_subcategory is not None and subcategory_rows:
+                last_sub = subcategory_rows[-1]
+                if last_sub[1] is None:
+                    subcategory_rows[-1] = (last_sub[0], row, last_sub[2], last_sub[3])
+            
             current_subcategory = subcat
             
             subcategory_counter[cat] += 1
@@ -116,6 +149,10 @@ def main():
             worksheet.write(row, 0, subcat_num, subcategory_format)
             worksheet.write(row, 1, '', subcategory_format)
             worksheet.write(row, 2, '', subcategory_format)
+            
+            # Начинаем новую группу подкатегории
+            subcategory_rows.append((row, None, subcat, cat))
+            
             row += 1
         
         # Товар
@@ -133,11 +170,101 @@ def main():
         worksheet.write(row, 2, price, price_format)
         row += 1
     
+    # Закрываем последнюю подкатегорию
+    if subcategory_rows:
+        last_sub = subcategory_rows[-1]
+        if last_sub[1] is None:
+            subcategory_rows[-1] = (last_sub[0], row, last_sub[2], last_sub[3])
+    
+    # Закрываем последнюю категорию
+    if category_rows:
+        last_cat = category_rows[-1]
+        if last_cat[1] is None:
+            category_rows[-1] = (last_cat[0], row, last_cat[2])
+    
+    # Применяем группировку (outline)
+    # Категории - уровень 1
+    for start, end, name in category_rows:
+        if end is not None and end > start:
+            # Применяем уровень 1 к строке категории
+            worksheet.set_row(start, None, None, {'level': 1, 'hidden': False})
+    
+    # Подкатегории - уровень 2
+    for start, end, name, parent_cat in subcategory_rows:
+        if end is not None and end > start:
+            # Применяем уровень 2 к строке подкатегории
+            worksheet.set_row(start, None, None, {'level': 2, 'hidden': False})
+    
+    # Товары - уровень 3 (внутри подкатегорий)
+    for start, end, name, parent_cat in subcategory_rows:
+        if end is not None and end > start:
+            for r in range(start + 1, end):
+                worksheet.set_row(r, None, None, {'level': 3})
+    
+    # Настраиваем параметры outline (авто-символы +/-)
+    worksheet.outline_settings(True, False, 0, True)
+    
     # Закрепляем первую строку
     worksheet.freeze_panes(1, 0)
     
+    # Добавляем VBA-макрос для кнопок "Развернуть все" / "Свернуть все"
+    vba_code = """' VBA Macros for Price List
+' Сохраните этот код в модуле Excel (Alt+F11)
+
+Sub ExpandAll()
+    ' Развернуть все категории и подкатегории
+    Dim ws As Worksheet
+    Set ws = ActiveSheet
+    On Error Resume Next
+    ws.Outline.ShowLevels RowLevels:=3
+    ws.Outline.ShowLevels RowLevels:=2
+    ws.Outline.ShowLevels RowLevels:=1
+    On Error GoTo 0
+End Sub
+
+Sub CollapseAll()
+    ' Свернуть все подкатегории (оставить только категории)
+    Dim ws As Worksheet
+    Set ws = ActiveSheet
+    On Error Resume Next
+    ws.Outline.ShowLevels RowLevels:=1
+    On Error GoTo 0
+End Sub
+
+Sub ToggleCategory()
+    ' Переключить состояние текущей группы
+    Dim ws As Worksheet
+    Dim targetRow As Long
+    Set ws = ActiveSheet
+    targetRow = ActiveCell.Row
+    If targetRow > 1 Then
+        On Error Resume Next
+        ws.Rows(targetRow).OutlineLevel = ws.Rows(targetRow).OutlineLevel
+        On Error GoTo 0
+    End If
+End Sub
+"""
+    
+    # Сохраняем VBA код в файл
+    vba_file = output_file.replace('.xlsx', '_vba.bas')
+    with open(vba_file, 'w', encoding='utf-8') as f:
+        f.write(vba_code)
+    
     workbook.close()
     print(f"\nГотово! Сохранено в: {output_file}")
+    print(f"VBA макрос сохранён в: {vba_file}")
+    print("\n=== Инструкция по использованию ===")
+    print("1. Откройте файл в Excel")
+    print("2. Слева от категорий появятся кнопки +/- для раскрытия/скрытия")
+    print("3. Нажмите на + чтобы развернуть категорию")
+    print("4. Нажмите на - чтобы свернуть категорию")
+    print("5. Состояние раскрытых категорий запоминается автоматически")
+    print("\nДля добавления кнопок 'Развернуть все' / 'Свернуть все':")
+    print("а) В Excel перейдите на вкладку 'Разработчик'")
+    print("б) Вставка -> Кнопка (элемент управления формы)")
+    print("в) Нарисуйте кнопку и назначьте ей макрос ExpandAll/CollapseAll")
+    print("   (или используйте VBA-редактор: Alt+F11, импортируйте {0})".format(vba_file))
+
 
 if __name__ == "__main__":
     main()
