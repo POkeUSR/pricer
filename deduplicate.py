@@ -7,50 +7,58 @@ from conflict_groups import CONFLICT_GROUPS
 # =========================
 # ИЗВЛЕЧЕНИЕ АТРИБУТОВ
 
+
 # =========================
 # ИЗВЛЕЧЕНИЕ АТРИБУТОВ
 # =========================
 def extract_features(text):
     features = {
-        'percents': None,   # Жирность
-        'volume': None,     # Вес в граммах/мл
-        'size': None,       # S, M, L, XL
-        'egg_cat': None,    # Категория яиц (С0, С1...)
+        "percents": None,  # Жирность
+        "volume": None,  # Вес в граммах/мл
+        "size": None,  # S, M, L, XL
+        "egg_cat": None,  # Категория яиц (С0, С1...)
     }
-    
+
     text_lower = text.lower()
 
     # 1. Категория яиц (С0, С1, С2, СВ)
-    egg_match = re.search(r'\b(с0|с1|с2|св|в)\b', text_lower)
-    if egg_match: features['egg_cat'] = egg_match.group(1)
+    egg_match = re.search(r"\b(с0|с1|с2|св|в)\b", text_lower)
+    if egg_match:
+        features["egg_cat"] = egg_match.group(1)
 
     # 2. Жирность (напр. 2.5% или 15 %)
-    fat = re.search(r'(\d+[.,]?\d*)\s*%', text_lower)
-    if fat: features['percents'] = fat.group(1).replace(',', '.')
+    fat = re.search(r"(\d+[.,]?\d*)\s*%", text_lower)
+    if fat:
+        features["percents"] = fat.group(1).replace(",", ".")
 
     # 3. Вес/Объем (переводим всё в граммы/миллилитры)
-    vol_match = re.search(r'(\d+[.,]?\d*)\s*(кг|kg|л|l|г|g|гр|мл|ml)', text_lower)
+    vol_match = re.search(r"(\d+[.,]?\d*)\s*(кг|kg|л|l|г|g|гр|мл|ml)", text_lower)
     if vol_match:
-        val = float(vol_match.group(1).replace(',', '.'))
+        val = float(vol_match.group(1).replace(",", "."))
         unit = vol_match.group(2)
-        if unit in ['кг', 'kg', 'л', 'l']: val *= 1000
-        features['volume'] = round(val, 0)
+        if unit in ["кг", "kg", "л", "l"]:
+            val *= 1000
+        features["volume"] = round(val, 0)
 
     # 4. Размер (отдельно стоящие L, M, S, XL, XXL)
-    size = re.search(r'\b(s|m|l|xl|xxl)\b', text_lower)
-    if size: features['size'] = size.group(1)
-   
+    size = re.search(r"\b(s|m|l|xl|xxl)\b", text_lower)
+    if size:
+        features["size"] = size.group(1)
+
     return features
+
 
 # =========================
 # НОРМАЛИЗАЦИЯ
 # =========================
 def normalize(text):
-    if pd.isna(text): return ""
-    text = str(text).lower().replace('ё', 'е')
+    if pd.isna(text):
+        return ""
+    text = str(text).lower().replace("ё", "е")
     # Убираем всё кроме букв, цифр и знака %
-    text = re.sub(r'[^a-zа-я0-9% ]', ' ', text)
+    text = re.sub(r"[^a-zа-я0-9% ]", " ", text)
     return " ".join(text.split())
+
 
 # =========================
 # ПРОВЕРКА КОНФЛИКТОВ
@@ -59,16 +67,17 @@ def has_conflict(n1, n2):
     # Разбиваем названия на слова
     words1 = set(normalize(n1).split())
     words2 = set(normalize(n2).split())
-    
+
     for group in CONFLICT_GROUPS:
         intersect1 = group.intersection(words1)
         intersect2 = group.intersection(words2)
-        
-        # Если в обоих названиях найдены слова из одной группы конфликтов, 
+
+        # Если в обоих названиях найдены слова из одной группы конфликтов,
         # но эти слова разные — это конфликт (например, "апельсин" vs "яблоко")
         if intersect1 and intersect2 and intersect1 != intersect2:
             return True
     return False
+
 
 # =========================
 # СРАВНЕНИЕ ТОВАРОВ
@@ -76,16 +85,28 @@ def has_conflict(n1, n2):
 def compare_items(name1, name2, price1, price2):
     n1_raw = str(name1).lower()
     n2_raw = str(name2).lower()
-   
+
     # 1. Извлекаем и сверяем жесткие атрибуты
     feat1 = extract_features(n1_raw)
     feat2 = extract_features(n2_raw)
-   
+
     # Если атрибуты указаны в обоих товарах и они не равны — это разные товары
-    if feat1['percents'] and feat2['percents'] and feat1['percents'] != feat2['percents']: return "no", 0, 0
-    if feat1['volume'] and feat2['volume'] and abs(feat1['volume'] - feat2['volume']) > 1: return "no", 0, 0
-    if feat1['size'] and feat2['size'] and feat1['size'] != feat2['size']: return "no", 0, 0
-    if feat1['egg_cat'] and feat2['egg_cat'] and feat1['egg_cat'] != feat2['egg_cat']: return "no", 0, 0
+    if (
+        feat1["percents"]
+        and feat2["percents"]
+        and feat1["percents"] != feat2["percents"]
+    ):
+        return "no", 0, 0
+    if (
+        feat1["volume"]
+        and feat2["volume"]
+        and abs(feat1["volume"] - feat2["volume"]) > 1
+    ):
+        return "no", 0, 0
+    if feat1["size"] and feat2["size"] and feat1["size"] != feat2["size"]:
+        return "no", 0, 0
+    if feat1["egg_cat"] and feat2["egg_cat"] and feat1["egg_cat"] != feat2["egg_cat"]:
+        return "no", 0, 0
 
     # 2. Проверяем конфликты вкусов/типов (Апельсин vs Яблоко)
     if has_conflict(n1_raw, n2_raw):
@@ -109,12 +130,13 @@ def compare_items(name1, name2, price1, price2):
     # Порог Match поднят до 98%, так как пищевые SKU очень похожи
     if score >= 98 and price_diff < 0.15:
         return "match", score, price_diff
-   
+
     # Если сходство выше 85% и нет явных конфликтов — это кандидат на проверку
     if score >= 85 and price_diff < 0.30:
         return "maybe", score, price_diff
-   
+
     return "no", score, price_diff
+
 
 # =========================
 # ДЕДУПЛИКАЦИЯ ГРУППЫ
@@ -123,46 +145,50 @@ def deduplicate_category(group):
     if len(group) <= 1:
         return group, []
 
-    items = group.to_dict('records')
+    items = group.to_dict("records")
     unique_items = []
     used_indices = set()
     logs = []
 
     for i, item in enumerate(items):
-        if i in used_indices: continue
+        if i in used_indices:
+            continue
 
         similar_group = [item]
         used_indices.add(i)
 
         for j, other_item in enumerate(items):
-            if j <= i or j in used_indices: continue
+            if j <= i or j in used_indices:
+                continue
 
             status, score, p_diff = compare_items(
-                item['name'], other_item['name'],
-                item['price'], other_item['price']
+                item["name"], other_item["name"], item["price"], other_item["price"]
             )
 
             if status == "match":
                 similar_group.append(other_item)
                 used_indices.add(j)
-           
-            if status != "no":
-                logs.append({
-                    "name1": item['name'],
-                    "name2": other_item['name'],
-                    "price1": item['price'],
-                    "price2": other_item['price'],
-                    "similarity": score,
-                    "price_diff": round(p_diff, 3),
-                    "status": status
-                })
 
-        # ВЫБОР ВЫЖИВШЕГО: Оставляем товар с самым длинным названием 
+            if status != "no":
+                logs.append(
+                    {
+                        "name1": item["name"],
+                        "name2": other_item["name"],
+                        "price1": item["price"],
+                        "price2": other_item["price"],
+                        "similarity": score,
+                        "price_diff": round(p_diff, 3),
+                        "status": status,
+                    }
+                )
+
+        # ВЫБОР ВЫЖИВШЕГО: Оставляем товар с самым длинным названием
         # (оно обычно содержит максимум информации о бренде и фасовке)
-        similar_group.sort(key=lambda x: len(str(x['name'])), reverse=True)
+        similar_group.sort(key=lambda x: len(str(x["name"])), reverse=True)
         unique_items.append(similar_group[0])
 
     return pd.DataFrame(unique_items), logs
+
 
 # =========================
 # ОСНОВНОЙ ЗАПУСК
@@ -178,20 +204,20 @@ def main():
     except Exception as e:
         print(f"Ошибка при открытии файла: {e}")
         return
-   
+
     result_dfs = []
     all_logs = []
 
     # Группируем по подкатегориям (важно: не сравниваем молоко с перчатками)
-    if 'master_subcategory' not in df.columns:
-        df['master_subcategory'] = 'Общее'
+    if "master_subcategory" not in df.columns:
+        df["master_subcategory"] = "Общее"
 
-    subcategories = df['master_subcategory'].unique()
+    subcategories = df["master_subcategory"].unique()
 
     for subcat in subcategories:
         subcat_name = subcat if pd.notna(subcat) else "Прочее"
-        group = df[df['master_subcategory'] == subcat].copy()
-       
+        group = df[df["master_subcategory"] == subcat].copy()
+
         dedup_df, logs = deduplicate_category(group)
         result_dfs.append(dedup_df)
         all_logs.extend(logs)
@@ -200,17 +226,18 @@ def main():
     # Сохраняем результат
     final_df = pd.concat(result_dfs, ignore_index=True)
     final_df.to_excel(output_file, index=False)
-   
+
     # Сохраняем лог подозрительных позиций
     if all_logs:
         pd.DataFrame(all_logs).to_excel(debug_file, index=False)
         print(f"Debug-лог подозрительных товаров: {debug_file}")
-   
+
     print("-" * 30)
-    print(f"ГОТОВО!")
+    print("ГОТОВО!")
     print(f"Было строк: {len(df)}")
     print(f"Стало строк: {len(final_df)}")
     print(f"Удалено дубликатов: {len(df) - len(final_df)}")
+
 
 if __name__ == "__main__":
     main()

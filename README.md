@@ -163,6 +163,17 @@ python-Levenshtein
 pip install pandas openpyxl xlsxwriter thefuzz python-Levenshtein
 ```
 
+## Web Интерфейс (FastAPI)
+Веб-страница позволяет запустить весь пайплайн обработки и скачать готовые артефакты.
+
+### Запуск
+```bash
+pip install -r requirements.txt
+uvicorn web_app.main:app --reload --port 8000
+```
+
+После запуска откройте в браузере: `http://localhost:8000`
+
 ## Результаты
 
 | Файл | Размер | Описание |
